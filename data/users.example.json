@@ -1,0 +1,18 @@
+[
+  {
+    "id": "user-lab-001",
+    "email": "lab@example.com",
+    "password": "change-me",
+    "role": "us_lab",
+    "name": "Lab Admin",
+    "organization": "Example US Lab"
+  },
+  {
+    "id": "user-smile-001",
+    "email": "orders@example.com",
+    "password": "change-me",
+    "role": "smilecad",
+    "name": "Production User",
+    "organization": "Example Manufacturer"
+  }
+]

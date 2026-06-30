@@ -1,0 +1,3 @@
+-- DEPRECATED: Run as two steps instead (PostgreSQL enum limitation)
+-- 1) 009a_add_admin_enum.sql  — run alone first
+-- 2) 009b_add_admin_role.sql  — run second
