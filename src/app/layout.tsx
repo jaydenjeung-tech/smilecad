@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { createClient } from "@/lib/supabase/server";
+import { hasSupabaseEnv } from "@/lib/supabase/env";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -18,11 +20,16 @@ export const metadata: Metadata = {
     "B2B order management portal for IDOC NT-TAINER cases between US lab and SmileCAD Korea",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  if (hasSupabaseEnv()) {
+    const supabase = await createClient();
+    await supabase.auth.getUser();
+  }
+
   return (
     <html
       lang="en"
