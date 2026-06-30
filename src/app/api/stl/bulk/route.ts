@@ -4,6 +4,8 @@ import { getSession } from "@/lib/auth";
 import { getOrderById } from "@/lib/db";
 import { downloadStlFile } from "@/lib/stl-storage";
 
+export const runtime = "nodejs";
+
 export async function GET(request: Request) {
   const session = await getSession();
   if (!session) {

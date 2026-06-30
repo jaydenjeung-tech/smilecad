@@ -2,6 +2,8 @@ import { getSession } from "@/lib/auth";
 import { getOrderById } from "@/lib/db";
 import { downloadStlFile } from "@/lib/stl-storage";
 
+export const runtime = "nodejs";
+
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ orderId: string; lineId: string }> }

@@ -31,6 +31,17 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000)
 
+## Deploy on Vercel
+
+1. Import the GitHub repo in [Vercel](https://vercel.com/new)
+2. Add **Environment Variables** (Settings → Environment Variables):
+   - `NEXT_PUBLIC_SUPABASE_URL`
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+3. Use the same values as local `.env.local`
+4. Redeploy after saving env vars
+
+In Supabase: expose the `smilecad` schema under **Project Settings → API → Exposed schemas**.
+
 ## Demo Accounts
 
 | Role | Email | Password |
