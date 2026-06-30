@@ -85,17 +85,6 @@ export function LoginForm() {
               Sign in
             </button>
           </form>
-
-          <div className="mt-8 rounded-lg border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600">
-            <p className="font-semibold text-slate-800">Sign in</p>
-            <p className="mt-2">
-              Use the <strong>same email and password</strong> as IDOC-ULTRAN CRM.
-            </p>
-            <p className="mt-2 text-slate-500">
-              CRM <code>admin</code> / <code>director</code> accounts are
-              automatically granted SmileCAD access.
-            </p>
-          </div>
         </div>
       </div>
     </div>
