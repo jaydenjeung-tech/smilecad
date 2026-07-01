@@ -5,12 +5,12 @@ import { getOrderDisplayTitle } from "./order-display";
 
 export type OrdersSortKey =
   | "caseNo"
-  | "organization"
-  | "cases"
-  | "stl"
   | "submitted"
   | "dueDate"
-  | "submittedBy"
+  | "arch"
+  | "cases"
+  | "stl"
+  | "memo"
   | "status";
 
 export type SortDirection = "asc" | "desc";
@@ -67,15 +67,6 @@ export function sortOrders(
           numeric: true,
         });
         break;
-      case "organization":
-        cmp = a.organization.localeCompare(b.organization);
-        break;
-      case "cases":
-        cmp = a.lines.length - b.lines.length;
-        break;
-      case "stl":
-        cmp = stlUploadRatio(a) - stlUploadRatio(b);
-        break;
       case "submitted":
         cmp =
           new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
@@ -83,8 +74,20 @@ export function sortOrders(
       case "dueDate":
         cmp = getOrderDueDateTimestamp(a) - getOrderDueDateTimestamp(b);
         break;
-      case "submittedBy":
-        cmp = a.createdBy.localeCompare(b.createdBy);
+      case "arch":
+        cmp = (a.lines[0]?.arch ?? "").localeCompare(b.lines[0]?.arch ?? "");
+        break;
+      case "cases":
+        cmp = a.lines.length - b.lines.length;
+        break;
+      case "stl":
+        cmp = stlUploadRatio(a) - stlUploadRatio(b);
+        break;
+      case "memo":
+        cmp = a.lines
+          .map((line) => line.memo ?? "")
+          .join(" ")
+          .localeCompare(b.lines.map((line) => line.memo ?? "").join(" "));
         break;
       case "status":
         cmp = STATUS_SORT_ORDER[a.status] - STATUS_SORT_ORDER[b.status];

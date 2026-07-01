@@ -6,6 +6,8 @@ import { exportSelectedOrdersCsvAction, updateOrderStatusAction } from "@/app/ac
 import type { Order, OrderStatus } from "@/lib/types";
 import {
   formatCaseNumberList,
+  formatOrderArch,
+  formatOrderMemo,
   getOrderDisplayTitle,
 } from "@/lib/order-display";
 import {
@@ -388,9 +390,25 @@ export function OrdersTable({
                   onSort={handleSort}
                 />
                 <SortableHeader
-                  label="Organization"
-                  labelKo="조직"
-                  sortKey="organization"
+                  label="Submitted"
+                  labelKo="접수일"
+                  sortKey="submitted"
+                  activeSortKey={sortKey}
+                  sortDirection={sortDirection}
+                  onSort={handleSort}
+                />
+                <SortableHeader
+                  label="Due Date"
+                  labelKo="완료일"
+                  sortKey="dueDate"
+                  activeSortKey={sortKey}
+                  sortDirection={sortDirection}
+                  onSort={handleSort}
+                />
+                <SortableHeader
+                  label="Arch"
+                  labelKo="악궁"
+                  sortKey="arch"
                   activeSortKey={sortKey}
                   sortDirection={sortDirection}
                   onSort={handleSort}
@@ -414,25 +432,9 @@ export function OrdersTable({
                   align="center"
                 />
                 <SortableHeader
-                  label="Submitted"
-                  labelKo="접수일"
-                  sortKey="submitted"
-                  activeSortKey={sortKey}
-                  sortDirection={sortDirection}
-                  onSort={handleSort}
-                />
-                <SortableHeader
-                  label="Due Date"
-                  labelKo="완료일"
-                  sortKey="dueDate"
-                  activeSortKey={sortKey}
-                  sortDirection={sortDirection}
-                  onSort={handleSort}
-                />
-                <SortableHeader
-                  label="Submitted by"
-                  labelKo="접수자"
-                  sortKey="submittedBy"
+                  label="Memo"
+                  labelKo="메모"
+                  sortKey="memo"
                   activeSortKey={sortKey}
                   sortDirection={sortDirection}
                   onSort={handleSort}
@@ -462,6 +464,7 @@ export function OrdersTable({
                   const showCaseList =
                     caseList && caseList !== getOrderDisplayTitle(order);
                   const isSelected = selectedIds.has(order.id);
+                  const memoText = formatOrderMemo(order);
 
                   return (
                     <tr
@@ -492,7 +495,13 @@ export function OrdersTable({
                         )}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-slate-700">
-                        {order.organization}
+                        {formatDate(order.createdAt)}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-800">
+                        {formatOrderDueDate(order)}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-slate-700">
+                        {formatOrderArch(order)}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-center text-slate-700">
                         {order.lines.length}
@@ -510,14 +519,11 @@ export function OrdersTable({
                           {uploadedCount}/{order.lines.length}
                         </span>
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-slate-700">
-                        {formatDate(order.createdAt)}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-800">
-                        {formatOrderDueDate(order)}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-slate-600">
-                        {order.createdBy}
+                      <td
+                        className="max-w-[12rem] truncate px-4 py-3 text-slate-600"
+                        title={memoText !== "—" ? memoText : undefined}
+                      >
+                        {memoText}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3">
                         <StatusBadge status={order.status} />
