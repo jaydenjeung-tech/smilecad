@@ -3,7 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
-  createOrderWithStlAction,
+  abandonOrderAction,
+  createOrderAction,
+  createStlUploadUrlAction,
+  markLineStlUploadedAction,
   reserveCaseNumbersAction,
 } from "@/app/actions";
 import type { OrderType, Scope } from "@/lib/types";
@@ -26,6 +29,7 @@ import {
 } from "@/lib/order-form-utils";
 import { formatCompletionDate } from "@/lib/due-date";
 import { generateStlFilename } from "@/lib/stl-filename";
+import { uploadStlToSignedUrl } from "@/lib/stl-upload-client";
 import { FormField, inputClass, selectClass } from "@/components/form-field";
 import { StlDropzone } from "@/components/stl-dropzone";
 import { PrivacyNotice } from "@/components/ui";
@@ -36,6 +40,7 @@ export function OrderForm() {
   const [stlFiles, setStlFiles] = useState<LineStlFiles[]>([emptyLineStlFiles()]);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [submitStatus, setSubmitStatus] = useState("");
   const [caseNumbersLoading, setCaseNumbersLoading] = useState(true);
 
   useEffect(() => {
@@ -119,6 +124,7 @@ export function OrderForm() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    setSubmitStatus("");
 
     const validationError = validateFormBeforeSubmit(lines, stlFiles);
     if (validationError || caseNumbersLoading) {
@@ -129,20 +135,65 @@ export function OrderForm() {
     setSubmitting(true);
 
     const expanded = expandFormLines(lines, stlFiles);
-    const formData = new FormData();
-    formData.append("lines", JSON.stringify(expanded.map((e) => e.line)));
-    expanded.forEach((entry, index) => {
-      formData.append(`stl-${index}`, entry.file);
+
+    setSubmitStatus("Creating order…");
+    const result = await createOrderAction({
+      lines: expanded.map((entry) => entry.line),
     });
 
-    const result = await createOrderWithStlAction(formData);
-    if (result && "error" in result) {
-      setError(result.error ?? "Failed to submit order");
+    if (!result || "error" in result || !("orderId" in result) || !result.lines) {
+      setError(
+        (result && "error" in result ? result.error : null) ??
+          "Failed to submit order"
+      );
       setSubmitting(false);
+      setSubmitStatus("");
       return;
     }
-    if (result && "orderId" in result) {
-      router.push(`/orders/${result.orderId}`);
+
+    const { orderId, lines: createdLines } = result;
+
+    if (createdLines.length !== expanded.length) {
+      await abandonOrderAction(orderId);
+      setError("Order line mismatch. Please try again.");
+      setSubmitting(false);
+      setSubmitStatus("");
+      return;
+    }
+
+    try {
+      for (let i = 0; i < expanded.length; i++) {
+        const line = createdLines[i];
+        const file = expanded[i].file;
+        setSubmitStatus(
+          `Uploading STL ${i + 1}/${expanded.length} (${line.caseNo})…`
+        );
+
+        const uploadUrl = await createStlUploadUrlAction(orderId, line.id);
+        if (!uploadUrl || "error" in uploadUrl || !uploadUrl.token) {
+          throw new Error(
+            (uploadUrl && "error" in uploadUrl ? uploadUrl.error : null) ??
+              "Failed to create upload URL"
+          );
+        }
+
+        await uploadStlToSignedUrl(uploadUrl.path, uploadUrl.token, file);
+
+        const marked = await markLineStlUploadedAction(orderId, line.id);
+        if (marked && "error" in marked) {
+          throw new Error(marked.error ?? "Failed to mark STL uploaded");
+        }
+      }
+      router.push(`/orders/${orderId}`);
+    } catch (err) {
+      await abandonOrderAction(orderId);
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to upload STL files. Please try again."
+      );
+      setSubmitting(false);
+      setSubmitStatus("");
     }
   }
 
@@ -397,14 +448,17 @@ export function OrderForm() {
         >
           + Add Case ({lines.length}/30)
         </button>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center justify-end gap-3">
           {error && <p className="text-sm text-red-600">{error}</p>}
+          {!error && submitStatus && (
+            <p className="text-sm text-slate-600">{submitStatus}</p>
+          )}
           <button
             type="submit"
             disabled={submitting || caseNumbersLoading}
             className="rounded-md bg-teal-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-50"
           >
-            {submitting ? "Uploading..." : "Submit Order / 주문 제출"}
+            {submitting ? "Uploading…" : "Submit Order / 주문 제출"}
           </button>
         </div>
       </div>

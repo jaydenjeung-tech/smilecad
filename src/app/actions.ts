@@ -12,15 +12,12 @@ import {
   updateLineStatus,
   updateOrderStatus,
 } from "@/lib/db";
-import type { CreateOrderInput, OrderLineInput, OrderStatus } from "@/lib/types";
-import {
-  isValidStlFile,
-  MAX_STL_SIZE_BYTES,
-  uploadStlFile,
-} from "@/lib/stl-storage";
+import type { CreateOrderInput, OrderStatus } from "@/lib/types";
 import { canCreateOrders, canManageProduction } from "@/lib/permissions";
 import { getOrderDisplayTitle } from "@/lib/order-display";
 import { getCompletionDate } from "@/lib/due-date";
+import { createClient } from "@/lib/supabase/server";
+import { STL_BUCKET, stlStoragePath } from "@/lib/supabase/database";
 
 export async function reserveCaseNumbersAction(count: number) {
   const session = await getSession();
@@ -91,7 +88,11 @@ export async function createOrderAction(input: CreateOrderInput) {
 
   try {
     const order = await createOrder(input.lines, session);
-    return { success: true, orderId: order.id };
+    return {
+      success: true as const,
+      orderId: order.id,
+      lines: order.lines.map((line) => ({ id: line.id, caseNo: line.caseNo })),
+    };
   } catch (err) {
     return {
       error: err instanceof Error ? err.message : "Failed to create order",
@@ -99,84 +100,65 @@ export async function createOrderAction(input: CreateOrderInput) {
   }
 }
 
-export async function createOrderWithStlAction(formData: FormData) {
+/** Issue a short-lived signed upload URL so the browser can PUT STL directly to Storage. */
+export async function createStlUploadUrlAction(orderId: string, lineId: string) {
   const session = await getSession();
   if (!session) return { error: "Unauthorized" };
-  if (!canCreateOrders(session.role)) return { error: "Only US lab can create orders" };
+  if (!canCreateOrders(session.role)) return { error: "Unauthorized" };
 
-  const linesRaw = formData.get("lines");
-  if (typeof linesRaw !== "string") {
-    return { error: "Invalid order data" };
+  const order = await getOrderById(orderId);
+  if (!order) return { error: "Order not found" };
+  if (!order.lines.some((line) => line.id === lineId)) {
+    return { error: "Order line not found" };
   }
 
-  let lines: OrderLineInput[];
+  const path = stlStoragePath(orderId, lineId);
+  const supabase = await createClient();
+  const { data, error } = await supabase.storage
+    .from(STL_BUCKET)
+    .createSignedUploadUrl(path, { upsert: true });
+
+  if (error || !data) {
+    return { error: error?.message ?? "Failed to create upload URL" };
+  }
+
+  return {
+    success: true as const,
+    path: data.path,
+    token: data.token,
+  };
+}
+
+/** Mark a line's STL as uploaded after a direct client→Storage upload. */
+export async function markLineStlUploadedAction(orderId: string, lineId: string) {
+  const session = await getSession();
+  if (!session) return { error: "Unauthorized" };
+  if (!canCreateOrders(session.role)) return { error: "Unauthorized" };
+
   try {
-    lines = JSON.parse(linesRaw) as OrderLineInput[];
-  } catch {
-    return { error: "Invalid order data" };
-  }
-
-  if (!lines.length) {
-    return { error: "At least one order line is required" };
-  }
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    if (!line.receivedDate || !line.caseNo || !line.arch || !line.orderType || !line.scope) {
-      return { error: `Line ${i + 1}: all required fields must be filled` };
-    }
-
-    const file = formData.get(`stl-${i}`);
-    if (!(file instanceof File) || file.size === 0) {
-      return { error: `Line ${i + 1}: STL file is required` };
-    }
-    if (!isValidStlFile(file)) {
-      return { error: `Line ${i + 1}: only .stl files are allowed` };
-    }
-    if (file.size > MAX_STL_SIZE_BYTES) {
-      return { error: `Line ${i + 1}: STL file exceeds 50MB limit` };
-    }
-  }
-
-  let order;
-  try {
-    order = await createOrder(lines, session);
+    await markLineStlUploaded(orderId, lineId);
+    return { success: true as const };
   } catch (err) {
     return {
-      error: err instanceof Error ? err.message : "Failed to create order",
+      error: err instanceof Error ? err.message : "Failed to mark STL uploaded",
     };
   }
+}
+
+/** Roll back a submitted order (and its storage objects) if STL upload fails. */
+export async function abandonOrderAction(orderId: string) {
+  const session = await getSession();
+  if (!session) return { error: "Unauthorized" };
+  if (!canCreateOrders(session.role)) return { error: "Unauthorized" };
 
   try {
-    for (let i = 0; i < order.lines.length; i++) {
-      const file = formData.get(`stl-${i}`) as File;
-      const line = order.lines[i];
-      try {
-        await uploadStlFile(order.id, line.id, file);
-        await markLineStlUploaded(order.id, line.id);
-      } catch (uploadErr) {
-        throw new Error(
-          `STL upload failed for line ${i + 1} (${line.caseNo}): ${
-            uploadErr instanceof Error ? uploadErr.message : "Unknown error"
-          }`
-        );
-      }
-    }
+    await deleteOrder(orderId);
+    return { success: true as const };
   } catch (err) {
-    try {
-      await deleteOrder(order.id);
-    } catch {
-      // Best-effort rollback; surface the original STL error below.
-    }
     return {
-      error:
-        err instanceof Error
-          ? err.message
-          : "Failed to save STL files. Please try again.",
+      error: err instanceof Error ? err.message : "Failed to abandon order",
     };
   }
-
-  return { success: true, orderId: order.id };
 }
 
 export async function updateLineStatusAction(
